@@ -296,6 +296,9 @@ unsafe impl Send for CpuBuffer {}
 // SAFETY: as above; the mapping is only read.
 unsafe impl Sync for CpuBuffer {}
 
+/// A heap and the slots taken in it (first, count, slot).
+type HeapSlots = (Arc<Heap>, Vec<(u32, u32, Slot)>);
+
 struct Capture {
     worker: Worker,
     others: Vec<Worker>,
@@ -303,7 +306,7 @@ struct Capture {
     frame: u32,
     states: States,
     idle: HashSet<u32>,
-    heaps: Vec<(Arc<Heap>, Vec<(u32, u32, Slot)>)>,
+    heaps: Vec<HeapSlots>,
     contents: Vec<Content>,
     buffers: Vec<CpuBuffer>,
     known: HashSet<u32>,

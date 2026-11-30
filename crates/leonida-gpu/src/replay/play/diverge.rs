@@ -1248,7 +1248,9 @@ impl Player {
     ) -> Result<Vec<String>> {
         let after = self.after(unit, states);
         let parts: std::collections::BTreeSet<usize> = pieces.iter().map(|p| p.0).collect();
-        let mut seen: Vec<(Vec<Vec<u64>>, Vec<Vec<u8>>)> = Vec::new();
+        // Per run: the register words and the byte lanes.
+        type SeenRun = (Vec<Vec<u64>>, Vec<Vec<u8>>);
+        let mut seen: Vec<SeenRun> = Vec::new();
         for run in 0..8 {
             if run > 0 {
                 self.put_back_from(&after, states)?;

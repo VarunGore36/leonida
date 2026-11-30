@@ -3089,8 +3089,11 @@ fn fill_is_titles(src: usize, len: usize) -> bool {
 #[cfg(feature = "diagnostics")]
 type Blamed = (&'static str, &'static str, usize, usize, usize);
 /// How often and how long, and the address the last one read.
+/// By [`Blamed`] cause: how often, how long, and the address the last one read.
 #[cfg(feature = "diagnostics")]
-static BLAME: Mutex<Option<std::collections::HashMap<Blamed, (u64, u64, usize)>>> = Mutex::new(None);
+type BlameMap = std::collections::HashMap<Blamed, (u64, u64, usize)>;
+#[cfg(feature = "diagnostics")]
+static BLAME: Mutex<Option<BlameMap>> = Mutex::new(None);
 /// What the wait that comes next is for, and why not on the card.
 #[cfg(feature = "diagnostics")]
 static BLAMED: Mutex<(Option<(Blamed, usize)>, &'static str)> = Mutex::new((None, ""));
@@ -3098,8 +3101,11 @@ static BLAMED: Mutex<(Option<(Blamed, usize)>, &'static str)> = Mutex::new((None
 /// Diagnostics: shader writes declared over a megabyte or more: the range
 /// (from, to) and what declares it ([`wide_write`]): how often, and its
 /// shaders.
+/// Wide writes by range (from, to, len): how often, and its shaders.
 #[cfg(feature = "diagnostics")]
-static WIDE_WRITES: Mutex<Option<std::collections::HashMap<(usize, usize, usize), (u64, String)>>> = Mutex::new(None);
+type WideWrites = std::collections::HashMap<(usize, usize, usize), (u64, String)>;
+#[cfg(feature = "diagnostics")]
+static WIDE_WRITES: Mutex<Option<WideWrites>> = Mutex::new(None);
 
 /// Diagnostics: a draw or dispatch declares that it writes `len` bytes at
 /// `address`, through a root view of `pipeline`, a view in a table (0) or a

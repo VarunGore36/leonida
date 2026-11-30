@@ -57,8 +57,6 @@ all = { level = "warn", priority = -1 }
 undocumented_unsafe_blocks = "warn"
 # Still let through (deferred to their own follow-ups; counts under
 # --all-features, 2026-11-29, docs/notes/2026-11-29-c5-lints.md):
-# 41 tuple-heavy signatures in the translator and GPU side.
-type_complexity = "allow"
 # 15 indexed loops, several indexing more than one slice, in the translator
 # and GPU side.
 needless_range_loop = "allow"

@@ -553,6 +553,10 @@ pub struct Player {
 /// What a command of a list is timed as.
 type Stamp = (usize, &'static str, u32);
 
+/// `picture_now`'s result: dB against the recorded picture, whether the bytes
+/// are the same, its hash, and its pixels.
+type PictureNow = (f64, bool, String, Vec<u8>);
+
 /// With a stamp of a copy to a texture: this bit and the texture's number
 /// stand for the pipeline's.
 const COPY_TO: u32 = 1 << 31;
@@ -3313,7 +3317,7 @@ impl Player {
 
     /// The presented picture as it is now: dB against the recorded one,
     /// whether its bytes are the same, its hash, and its pixels.
-    fn picture_now(&mut self) -> Result<Option<(f64, bool, String, Vec<u8>)>> {
+    fn picture_now(&mut self) -> Result<Option<PictureNow>> {
         let Some(p) = self.frame.presents.last().cloned() else {
             return Ok(None);
         };

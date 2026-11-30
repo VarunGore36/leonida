@@ -325,7 +325,7 @@ pub(crate) fn log(frames: f64) {
 }
 
 /// Declared writes, per copy, and those of `picked`.
-pub(crate) fn with(mut back: Vec<(Arc<Shadow>, Vec<(usize, usize)>)>, picked: &[Range]) -> Vec<(Arc<Shadow>, Vec<(usize, usize)>)> {
+pub(crate) fn with(mut back: Vec<crate::shadow::CardDirty>, picked: &[Range]) -> Vec<crate::shadow::CardDirty> {
     for (copy, at, len) in picked {
         let range = (*at, *at + *len);
         match back.iter_mut().find(|b| Arc::ptr_eq(&b.0, copy)) {

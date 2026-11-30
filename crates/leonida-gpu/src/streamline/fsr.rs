@@ -277,6 +277,11 @@ static HUDLESS_GIVEN: AtomicU64 = AtomicU64::new(0);
 /// addresses are handed out: the frame generation one to the swap chain's
 /// callback), the sizes the frame generation context was made for, and the
 /// frame ids.
+/// A frame-generation context and what it was made for: display and largest
+/// render size, back-buffer format, flags, and the colour format without the
+/// interface.
+type FrameGen = (Box<Context>, [u32; 2], [u32; 2], DXGI_FORMAT, u32, DXGI_FORMAT);
+
 struct Live {
     swap_chain_context: Box<Context>,
     /// The swap chain (not a reference of ours: the presenter holds it).
@@ -284,7 +289,7 @@ struct Live {
     /// The context and what it was made for: display and largest render size,
     /// back buffer format, flags, and the format of the colour without the
     /// interface (unknown: none was known).
-    framegen: Option<(Box<Context>, [u32; 2], [u32; 2], DXGI_FORMAT, u32, DXGI_FORMAT)>,
+    framegen: Option<FrameGen>,
     frame_id: u64,
     /// The frame generation context could not be made for these sizes.
     refused: Option<([u32; 2], [u32; 2])>,

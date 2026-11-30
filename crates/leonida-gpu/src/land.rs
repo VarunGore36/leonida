@@ -425,8 +425,12 @@ pub(crate) fn jobs(pieces: &[(usize, usize)]) -> Vec<std::ops::Range<usize>> {
 /// whole, behind the flight that flags it, has nothing more of that flight.
 /// (Bytes left out of that merge, the title's that went up behind the
 /// fetch, went up behind that flight too, and stand over what it wrote.)
+/// Per flight: its fence, and by (resource, offset) the merged range (start,
+/// end).
+type HadFlights = Vec<(u64, std::collections::HashMap<(u64, usize), (usize, usize)>)>;
+
 #[derive(Default)]
-pub(crate) struct Had(Vec<(u64, std::collections::HashMap<(u64, usize), (usize, usize)>)>);
+pub(crate) struct Had(HadFlights);
 
 impl Had {
     /// Flights from the one behind which `fence` is signalled on are landed

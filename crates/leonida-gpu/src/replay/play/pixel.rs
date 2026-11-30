@@ -272,7 +272,9 @@ impl Player {
             p.points
         ));
         report.notes.drain(..).for_each(&mut *say);
-        let mut last: HashMap<(u32, u32, (u32, u32), usize), Vec<u8>> = HashMap::new();
+        // (resolution, sub, (x, y), point) -> its last bytes.
+        type TexelKey = (u32, u32, (u32, u32), usize);
+        let mut last: HashMap<TexelKey, Vec<u8>> = HashMap::new();
         let mut said = None;
         for (i, s) in samples.iter().enumerate() {
             let t = &s.spot;
