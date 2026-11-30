@@ -128,6 +128,7 @@ fn refreshed_ranges_hold_title_memory() {
             copies.push((Shadow::unbacked((region + from) as u64, data, (to - from) as u64, false), data));
         }
     }
+    // SAFETY: `at` lies in the test's own allocated regions.
     let byte = |at: usize| unsafe { (at as *const u8).read_volatile() };
     for round in 0..600 {
         for _ in 0..random.below(4) {
@@ -142,6 +143,7 @@ fn refreshed_ranges_hold_title_memory() {
                 continue;
             }
             for i in 0..n {
+                // SAFETY: `at + i` lies in the test's own allocated regions.
                 unsafe { ((at + i) as *mut u8).write_volatile(random.below(256) as u8) };
             }
         }
@@ -165,6 +167,8 @@ fn refreshed_ranges_hold_title_memory() {
         for (shadow, at, n) in &ranges {
             let data = copies.iter().find(|c| Arc::ptr_eq(&c.0, shadow)).unwrap().1;
             let start = shadow.span().0 as usize;
+            // SAFETY: both are `*n` live bytes — the test's region and its
+            // shadow's backing data.
             let same = unsafe {
                 std::slice::from_raw_parts(*at as *const u8, *n) == std::slice::from_raw_parts(data.add(at - start), *n)
             };
@@ -241,6 +245,7 @@ fn landings_title_writes_and_light_refreshes_at_once() {
     const LEN: usize = 24 * PAGE;
     let rounds: usize = std::env::var("LEONIDA_TEST_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
     let region = title(LEN, true);
+    // SAFETY: `region + at` lies in the test's own title region.
     let dword = |at: usize| unsafe { &*((region + at) as *const AtomicU32) };
     let carded = [Carded::new(region, LEN, 3), Carded::new(region + 4 * PAGE + 1000, LEN - 6 * PAGE - 4, 5)];
     let plain = {
@@ -437,7 +442,7 @@ fn landings_title_writes_and_light_refreshes_at_once() {
 fn bytes_under_overlapping_ranges() {
     const BIG: usize = 174 << 20;
     let big = title(BIG, true);
-    // SAFETY (both): the test's own memory.
+    // SAFETY: the test's own memory, `BIG` bytes at `big`.
     unsafe { std::ptr::write_bytes(big as *mut u8, 1, BIG) };
     let copy = Shadow::unbacked(big as u64, memory(BIG), BIG as u64, true);
     copy.update(big, BIG);
@@ -448,6 +453,7 @@ fn bytes_under_overlapping_ranges() {
     let mut best = f64::MAX;
     for round in 0..30 {
         for i in 0..12 {
+            // SAFETY: a live byte of the test's own 174 MB region.
             unsafe { ((big + (i * 211 + round) % 2700 * PAGE + 64) as *mut u8).write_volatile(round as u8) };
         }
         let started = std::time::Instant::now();

@@ -218,8 +218,8 @@ impl HostList {
         // What the title's CPU wrote around and under it so far goes first.
         to.refresh(self, dst as u64, len as u64);
         self.begin_command();
-        // SAFETY (both): an open list; live buffers (the list holds the
-        // copies and its scratch memory), ranges inside them.
+        // SAFETY: `self.list` is the command list begun just above and `host`
+        // owns the live queue `wait_for_all` drains.
         unsafe { wait_for_all(host, &self.list) };
         match (&own, &scratch) {
             (Some(from), _) => {
@@ -230,6 +230,8 @@ impl HostList {
                     let Some(between) = self.between(host, len as u64) else {
                         return false;
                     };
+                    // SAFETY: open list; `between`, `from.buffer` and `to.buffer`
+                    // are live and the copied range lies inside each.
                     unsafe {
                         self.list.CopyBufferRegion(&between, 0, &from.buffer, offset, len as u64);
                         self.list.ResourceBarrier(&[transition(&between, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
@@ -240,6 +242,8 @@ impl HostList {
                     unsafe { self.list.CopyBufferRegion(&to.buffer, at, &between, 0, len as u64) };
                 } else {
                     self.buffer_state(&to.buffer, BUFFER_COPY_DEST);
+                    // SAFETY: open list; `to.buffer` and `from.buffer` are live
+                    // and the range `[offset/at, +len)` lies inside each.
                     unsafe { self.list.CopyBufferRegion(&to.buffer, at, &from.buffer, offset, len as u64) };
                 }
                 STATS[2].fetch_add(1, Ordering::Relaxed);
@@ -251,6 +255,7 @@ impl HostList {
             }
             (None, None) => return false,
         }
+        // SAFETY: `self.list` is still the open list and `host` owns its queue.
         unsafe { wait_for_all(host, &self.list) };
         STATS[0].fetch_add(1, Ordering::Relaxed);
         STATS[1].fetch_add(len as u64, Ordering::Relaxed);

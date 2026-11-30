@@ -3600,10 +3600,12 @@ unsafe fn wait_host_fence(fence: &ID3D12Fence, target: u64, event: HANDLE, conte
             "{context}: SetEventOnCompletion({target}) failed: {e}"
         ));
     }
+    // SAFETY: `event` is the caller's own event handle, alive for the whole wait.
     let status = unsafe { WaitForSingleObject(event, INFINITE) };
     if status != WAIT_OBJECT_0 {
         fail(format_args!("{context}: fence wait failed: {status:?}"));
     }
+    // SAFETY: `fence` is the caller's live fence.
     let completed = unsafe { fence.GetCompletedValue() };
     if !fence_reached(completed, target) {
         fail(format_args!(
@@ -9118,6 +9120,8 @@ fn read_sparse(src: *const u8, dst: *mut u8, len: usize) {
         }
         // SAFETY: the query inspects an address and fills a local structure.
         let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `at` is only inspected, never dereferenced; `info` is a live
+        // local the call fills and its size is passed exactly.
         let size = unsafe { VirtualQuery(at.cast(), &mut info, size_of_val(&info)) };
         let n = (info.BaseAddress as usize).saturating_add(info.RegionSize)
             .saturating_sub(at as usize).min(plain);

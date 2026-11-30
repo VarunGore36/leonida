@@ -102,6 +102,8 @@ fn dxc(source: &str) -> Vec<u8> {
 fn compile(entry: PCSTR) -> Vec<u8> {
     let mut code: Option<ID3DBlob> = None;
     let mut errors: Option<ID3DBlob> = None;
+    // SAFETY: `SRC` is a valid in-memory source and the out-params are live
+    // locals; the returned blobs are read only inside this block.
     unsafe {
         let r = D3DCompile(
             SRC.as_ptr().cast(),
@@ -132,6 +134,8 @@ fn compile(entry: PCSTR) -> Vec<u8> {
 }
 
 fn main() -> windows::core::Result<()> {
+    // SAFETY: a probe `main`; the D3D12/DXGI objects it makes and uses live for
+    // the whole block.
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
         let mut device: Option<ID3D12Device> = None;

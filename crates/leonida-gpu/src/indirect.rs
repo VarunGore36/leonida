@@ -583,6 +583,8 @@ fn record_clamp_as(
         ),
     ];
     let skip = usize::from(!waits);
+    // SAFETY: `l` is an open command list and every resource and pipeline
+    // object bound below is live for its recording.
     unsafe {
         // Earlier shader writes (the title's argument and count passes) first.
         l.ResourceBarrier(&first[skip..]);
@@ -1085,7 +1087,7 @@ void main() {
             found.map(|d| d & 1)
         };
         let at = PIECE + 1234;
-        // SAFETY (each): inside the mapping.
+        // SAFETY: `at` lies inside the live mapping `now_ptr` points at.
         let set = |value: u8| unsafe { now_ptr.add(at).write_volatile(value) };
         // 0: the hashes are stored, nothing is flagged.
         assert_eq!(run(&mut warp, 0), [7, 7, 7]);
@@ -1967,8 +1969,9 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
 }
 "#;
         let pass = compile_cs(&gpu.device, SOURCE).expect("the pass must compile");
-        // SAFETY: plain heap creation.
         let heap = |visible: bool, n: u32| -> ID3D12DescriptorHeap {
+            // SAFETY: plain heap creation on the live device; the desc is
+            // fully initialised.
             unsafe {
                 gpu.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
@@ -2512,7 +2515,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
             };
             for (i, groups) in filled.into_iter().enumerate() {
                 let rec = &out[i * 8..i * 8 + 4];
-                assert_eq!(rec, [groups, u32::from(groups > 0).max(1).min(1), 1, 0xAB00 + i as u32], "filled record {i}, ahead {ahead}");
+                assert_eq!(rec, [groups, 1, 1, 0xAB00 + i as u32], "filled record {i}, ahead {ahead}");
             }
             let charged_filled = (5 + 519) * 128;
             // As one window ahead of its draws and one by one alike.

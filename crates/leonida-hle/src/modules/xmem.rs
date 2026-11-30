@@ -2349,9 +2349,9 @@ fn join_placeholders(physical: &mut Physical, base: usize, len: usize) -> bool {
         ),
         (last_start, last_len, end < last_end),
     ] {
-        // SAFETY: split, never release; the queried range is reserved and
-        // serialized with every other physical mapping by the caller.
         if split
+            // SAFETY: split, never release; the queried range is reserved and
+            // serialized with every other physical mapping by the caller.
             && unsafe {
                 VirtualFree(
                     start as *mut c_void,
@@ -3775,8 +3775,8 @@ mod tests {
             std::thread::scope(|s| {
                 let title = s.spawn(|| {
                     let mut n = 0u64;
-                    // SAFETY (the block): the first page is the title's all
-                    // the time; a fault would end the process.
+                    // SAFETY: the first page belongs to the title the whole
+                    // time; a fault would end the process.
                     unsafe {
                         while !stop.load(Ordering::Relaxed) {
                             assert_eq!((first as *const u64).read_volatile(), n);

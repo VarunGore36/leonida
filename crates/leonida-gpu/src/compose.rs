@@ -126,6 +126,8 @@ impl Composer {
         (width, height): (u32, u32),
     ) -> windows::core::Result<()> {
         while self.views.len() <= slot {
+            // SAFETY: `host.device` is the live D3D12 device; the heap desc is
+            // fully initialised and the heap it returns is pushed and kept.
             let heap = unsafe {
                 host.device
                     .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
@@ -239,6 +241,8 @@ mod tests {
                 Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
                 ..Default::default()
             };
+            // SAFETY: `host.device` is live; the heap properties and resource
+            // desc are fully initialised and `resource` receives the result.
             unsafe {
                 host.device
                     .CreateCommittedResource(
@@ -264,6 +268,8 @@ mod tests {
         let target = D3D12_RESOURCE_STATE_RENDER_TARGET;
         let read = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         let cmds = &list.list;
+        // SAFETY: `cmds` is an open command list; the textures and RTVs it
+        // references below are all live for the recording.
         unsafe {
             cmds.ClearRenderTargetView(host.rtv(Some(&base), None), &[0.5, 0.0, 0.0, 1.0], None);
             let overlay_rtv = host.rtv(Some(&overlay), None);
