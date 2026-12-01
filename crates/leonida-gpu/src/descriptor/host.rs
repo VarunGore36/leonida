@@ -1657,6 +1657,12 @@ pub(crate) fn device_removed() -> Option<String> {
 pub(crate) static PLACED_TEXTURE_SLOTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub(crate) static OBJECT_TEXTURE_SLOTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// The highest title view-heap slot index the title has written a view to
+/// (diagnostic): how far up its heap it reaches, against the host's cap. A
+/// peak near the host limit means descriptor compaction could not help; a low
+/// peak means the heap is over-sized and the used indices fit.
+pub(crate) static PEAK_TITLE_SLOT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Bytes per element and typed integer format bits of a buffer view, decoded
 /// in a single pass over the view descriptor; `(None, 0)` if not a buffer view.
 fn view_stride_and_kind(view: &View) -> (Option<u32>, u32) {
@@ -3448,6 +3454,8 @@ impl HostHeap {
         if self.sampler {
             return Vec::new();
         }
+        #[cfg(feature = "diagnostics")]
+        PEAK_TITLE_SLOT.fetch_max(index, std::sync::atomic::Ordering::Relaxed);
         // Measured for the texture side of the same gap (textures a shader
         // picks by a computed index are neither made, if placed, nor
         // uploaded): slots written with a placed texture view, and with a
