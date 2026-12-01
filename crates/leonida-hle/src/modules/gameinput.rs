@@ -140,7 +140,7 @@ const GTA_BUTTONS: [(u8, u32); 26] = [
     (0xA0, A),              // Left Shift: Sprint
     (0xA1, A),              // Right Shift: Sprint
     (0x0D, A),              // Enter: Confirm (menus)
-    (0x20, X),              // Space: Jump / Climb
+    (0x20, A),              // Space: Jump / Climb (A is the title's jump button; tap A = jump, holding Shift's A = sprint)
     (b'X', X),              // X fallback
     (b'R', B),              // Reload / Melee
     (0x08, B),              // Backspace: Back (menus)
@@ -2169,9 +2169,9 @@ mod tests {
         for (scan, button) in [(0x19, MENU), (0x2F, VIEW), (0x13, B), (0x32, UP), (0x22, LEFT)] {
             assert_eq!(fallback_for(&[at(scan, b'?')], true, 0).buttons, button, "{scan:#x}");
         }
-        // Left Shift sprints; Space jumps.
+        // Left Shift sprints and Space jumps: both are the A button (tap = jump, hold = sprint).
         let pad = fallback_for(&[at(0x2A, 0xA0), at(0x39, 0x20)], true, 0);
-        assert_eq!(pad.buttons, A | X);
+        assert_eq!(pad.buttons, A);
         // The right button aims (LT), the left one shoots (RT); not without the GTA keys.
         let pad = fallback_for(&[], true, 0b11);
         assert_eq!((pad.left_trigger, pad.right_trigger), (1.0, 1.0));
@@ -2195,9 +2195,9 @@ mod tests {
         let pad = fallback_in(&[], true, true, 0b11);
         assert_eq!((pad.left_trigger, pad.right_trigger), (0.0, 0.0));
         assert_eq!(pad.buttons, LEFT_SHOULDER | RIGHT_SHOULDER);
-        // On foot W walks and Space jumps; without the GTA keys driving is nothing.
+        // On foot W walks and Space jumps (the A button); without the GTA keys driving is nothing.
         let pad = fallback_in(&[w, space], true, false, 0);
-        assert_eq!((pad.left_y, pad.right_trigger, pad.buttons), (1.0, 0.0, X));
+        assert_eq!((pad.left_y, pad.right_trigger, pad.buttons), (1.0, 0.0, A));
         assert_eq!(fallback_in(&[w], false, true, 0), fallback_for(&[w], false, 0));
     }
 
