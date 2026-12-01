@@ -21,6 +21,8 @@
 #             at about 70 s with the key presses below; its first minute still streams)
 # -ShotAfter  frames after the world's first frame to save (world-<n>.png, and world-<n>.view.jpg,
 #             960 wide, for an agent to look at). At 8 fps a 330 s run has about 1,400 of them.
+#             A shot the run was closed before is listed under shots_missed in summary.txt with
+#             the -Seconds that reaches it (at 2 fps, 600 frames take 300 s after the world).
 # -Console    series-x or series-s
 # -SkipScenes    hold Enter while a cutscene is letterboxed, to get to play
 
@@ -45,6 +47,12 @@ function Get-Median([double[]]$xs) {
     $s = $xs | Sort-Object
     $n = $s.Count
     if ($n % 2) { $s[($n - 1) / 2] } else { ($s[$n / 2 - 1] + $s[$n / 2]) / 2 }
+}
+
+# The -Seconds that reaches a shot $Frames after the world's first frame: the time the world
+# took to start, the frames at $MsFrame each, a tenth more, rounded up to 10 s.
+function Get-ShotSeconds([double]$WorldAt, [long]$Frames, [double]$MsFrame) {
+    [int]([Math]::Ceiling(($WorldAt + $Frames * $MsFrame / 1000) * 1.1 / 10) * 10)
 }
 
 $repo = Split-Path -Parent $PSScriptRoot
@@ -95,7 +103,7 @@ try {
 
 $since = $start.AddSeconds($From)
 $fps = @(); $ms = @(); $gpu = @(); $prep = @(); $back = @(); $draws = @(); $usual = @(); $median = @()
-$world = $null; $bad = @(); $held = 0
+$world = $null; $worldMs = @(); $bad = @(); $held = 0
 foreach ($raw in [System.IO.File]::ReadLines((Join-Path $run 'stderr.log'))) {
     $line = $raw -replace "$([char]27)\[[0-9;]*m", ''
     if ($line -notmatch '^(\d{4}-\d\d-\d\dT[\d:.]+)Z') { continue }
@@ -106,6 +114,7 @@ foreach ($raw in [System.IO.File]::ReadLines((Join-Path $run 'stderr.log'))) {
     if ($line -match 'cutscene skip: holding Enter') { $held++ }
     if ($line -match '([\d.]+) fps, ([\d.]+) ms/frame \(([\d.]+) preparing:[^;]*; ([\d.]+) on the GPU; ([\d.]+) copying back[^)]*\), (\d+) draws/frame') {
         if (-not $world -and [int]$Matches[6] -ge 500) { $world = ($t - $start).TotalSeconds }
+        if ($world) { $worldMs += [double]$Matches[2] }
         if ($t -ge $since) {
             $fps += [double]$Matches[1]; $ms += [double]$Matches[2]; $prep += [double]$Matches[3]
             $gpu += [double]$Matches[4]; $back += [double]$Matches[5]; $draws += [double]$Matches[6]
@@ -126,9 +135,10 @@ $first = $null
 $said = Select-String -Path (Join-Path $run 'stderr.log') -Pattern 'frames (\d+) and \d+ are captured' | Select-Object -First 1
 if ($said) { $first = [long]$said.Matches[0].Groups[1].Value - 2 }
 $shots = @()
+$wanted = @($ShotAfter -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($null -ne $first) {
     # (Not $from: PowerShell names are case-blind, and $From is an [int] parameter.)
-    foreach ($k in @($ShotAfter -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    foreach ($k in $wanted) {
         $png = Join-Path $cap ('frame-{0}.png' -f ($first + [long]$k))
         if (Test-Path -LiteralPath $png) {
             Copy-Item -LiteralPath $png (Join-Path $cap "world-$k.png") -Force
@@ -138,6 +148,20 @@ if ($null -ne $first) {
     if ($shots.Count -gt 0) {
         $null = & (Join-Path $PSScriptRoot 'make-view.ps1') -Path $cap -Filter 'world-*.png'
     }
+}
+
+# A slow card does not get to the shots before the run is closed, and a run without them
+# cannot be compared. Each missing shot is named with the -Seconds that reaches it at this
+# run's frame time, or as not written when the run was long enough for it.
+$missed = @()
+$longest = 0
+foreach ($k in $wanted) {
+    if ($shots -contains "world-$k.png") { continue }
+    if (-not $world) { $missed += "world-$k (the world was not reached)"; continue }
+    $need = Get-ShotSeconds $world ([long]$k) (Get-Median $worldMs)
+    if ($need -le $Seconds) { $missed += "world-$k (not written)"; continue }
+    $missed += "world-$k (-Seconds $need)"
+    $longest = [Math]::Max($longest, $need)
 }
 
 $summary = [ordered]@{
@@ -159,9 +183,13 @@ $summary = [ordered]@{
     crashes_log_grew = [bool]($crashAfter -gt $crashBefore)
     problems = $bad -join ' || '
     shots = $shots -join ', '
+    shots_missed = $missed -join ', '
     switches = $switches -join ' '
 }
 $text = ($summary.GetEnumerator() | ForEach-Object { '{0}: {1}' -f $_.Key, $_.Value }) -join [Environment]::NewLine
 $text | Out-File -Encoding utf8 (Join-Path $run 'summary.txt')
 Add-Content -Encoding utf8 (Join-Path $Root 'summary.txt') ($text + [Environment]::NewLine)
 $text
+if ($longest -gt 0) {
+    Write-Warning "the run was closed before all its shots were taken: run it again with -Seconds $longest"
+}
