@@ -591,10 +591,14 @@ pub(crate) fn host_written(resource: This) {
     }
 }
 
+/// A texture the host copied into: bytes, then description words 4, 6, 7 and
+/// 8 (width, height, layers and levels) and the format.
+type HostWritten = (u64, u32, u32, u32, u32, usize);
+
 /// The title memory of textures the host copied into, by address: bytes
 /// and description words 4, 6, 7 and 8 (width, height, layers and levels,
 /// format).
-static HOST_WRITTEN_AT: Mutex<std::collections::BTreeMap<u64, (u64, u32, u32, u32, u32, usize)>> =
+static HOST_WRITTEN_AT: Mutex<std::collections::BTreeMap<u64, HostWritten>> =
     Mutex::new(std::collections::BTreeMap::new());
 
 /// A texture the title placed at `address` (description words `desc`) was

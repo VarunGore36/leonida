@@ -399,9 +399,19 @@ fn begun_before(view: &View) -> Option<u64> {
 static LATE: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 
 /// What a texture slot showed before its last write: its record (0: null or
+/// the neutral texture), when (ms), the submissions begun and finished, and
+/// the note.
+#[cfg(feature = "diagnostics")]
+type SlotBefore = (u64, u64, (u64, u64), &'static str);
+
+/// texture_slots_due_known's result: slots due with their write numbers, what
+/// checked said of each, and the queue counts.
+type SlotsDueKnown = (Vec<(u32, u64)>, Vec<Option<Checked>>, [u64; 6]);
+
+/// What a texture slot showed before its last write: its record (0: null or
 /// the neutral texture), when (ms), and the submissions begun and finished.
 #[cfg(feature = "diagnostics")]
-static BEFORE: Mutex<std::collections::BTreeMap<u32, (u64, u64, (u64, u64), &'static str)>> =
+static BEFORE: Mutex<std::collections::BTreeMap<u32, SlotBefore>> =
     Mutex::new(std::collections::BTreeMap::new());
 
 #[cfg(feature = "diagnostics")]
@@ -2416,7 +2426,7 @@ impl HostHeap {
     /// [`TextureQueue::checked`] said of it then, read in the same take of
     /// the lock (the pass asked it slot by slot, under the lock each time);
     /// and the queue's counts ([`TextureQueue::census`]).
-    pub(crate) fn texture_slots_due_known(&self, frame: u64, max: usize) -> (Vec<(u32, u64)>, Vec<Option<Checked>>, [u64; 6]) {
+    pub(crate) fn texture_slots_due_known(&self, frame: u64, max: usize) -> SlotsDueKnown {
         let (due, census) = self.queue(super::queue_site::DUE).due_and_census(frame);
         let (order, known) = if max == 0 { (Vec::new(), Vec::new()) } else { due.ordered(max) };
         (order, known, census)

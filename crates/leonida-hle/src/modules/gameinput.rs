@@ -1659,7 +1659,9 @@ mod host {
     /// [`live`] (`LEONIDA_KEYS_FILE`), and with `LEONIDA_SKIP_SCENES=1`
     /// Enter while the picture shows a cutscene (`leonida_gpu::skip`).
     fn scripted() -> Vec<u8> {
-        static SCRIPT: LazyLock<(Instant, Vec<(Duration, Duration, u8)>)> = LazyLock::new(|| {
+        // Start, and each scripted key's (from, to, virtual-key).
+        type Script = (Instant, Vec<(Duration, Duration, u8)>);
+        static SCRIPT: LazyLock<Script> = LazyLock::new(|| {
             let list = std::env::var("LEONIDA_KEYS").unwrap_or_default();
             let keys = list.split(',').filter_map(|entry| {
                 let (at, key) = entry.split_once(':')?;

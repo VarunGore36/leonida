@@ -342,8 +342,8 @@ mod tests {
             return;
         }
         const K: usize = 64 << 10;
-        // SAFETY (the whole test): the section, placeholder and views made
-        // here.
+        // SAFETY: wraps the whole test; the section, placeholder and views it
+        // touches are all made here from the current process handle.
         unsafe {
             let process = windows_sys::Win32::System::Threading::GetCurrentProcess();
             let section = mem::CreateFileMappingW(

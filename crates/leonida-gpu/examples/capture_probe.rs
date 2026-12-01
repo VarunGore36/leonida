@@ -37,6 +37,7 @@ fn half(h: u16) -> f32 {
 }
 
 fn samplers(blob: &[u8]) {
+    // SAFETY: `blob` is a valid byte slice; `d` is a live out-param local.
     unsafe {
         let mut d: Option<ID3D12VersionedRootSignatureDeserializer> = None;
         let r = D3D12CreateVersionedRootSignatureDeserializer(

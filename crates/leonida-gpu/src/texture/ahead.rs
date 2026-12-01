@@ -46,13 +46,16 @@ pub(crate) fn on() -> bool {
     *ON.get_or_init(|| std::env::var_os("LEONIDA_UPLOAD_AHEAD").is_some_and(|v| v != "0"))
 }
 
+/// Callbacks to run when a [`Job`]'s copy has run; taken (`None`) once it has.
+type ThenList = Vec<Box<dyn FnOnce() + Send>>;
+
 /// An upload on its way.
 pub(crate) struct Job {
     staging: Arc<Staging>,
     copy: Arc<HostTexture>,
     asked: std::time::Instant,
     /// What to do when it has run; `None`: it has.
-    then: Mutex<Option<Vec<Box<dyn FnOnce() + Send>>>>,
+    then: Mutex<Option<ThenList>>,
 }
 
 impl Job {

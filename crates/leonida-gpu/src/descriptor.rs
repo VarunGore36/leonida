@@ -2195,6 +2195,8 @@ mod tests {
             MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
         };
         const MEM_WRITE_WATCH: u32 = 0x20_0000;
+        // SAFETY: a null base lets the OS choose; the size and flags are valid
+        // and the returned region is freed at the end of the test.
         let memory = unsafe {
             VirtualAlloc(
                 std::ptr::null(),

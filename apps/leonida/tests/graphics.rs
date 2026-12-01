@@ -415,7 +415,9 @@ fn write_environment_probe(path: &Path, expected: u8) {
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn graphics_plan_reaches_the_actual_title_environment() {
-    let cases: [(&str, &[(&str, &str)], &str, &str); 3] = [
+    // (config text, env overrides, expected setting, expected source).
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str, &'a str);
+    let cases: [Case<'_>; 3] = [
         ("", &[], "1", "profile:base"),
         ("[graphics]\nindirect_window = false\n", &[], "0", "config"),
         (

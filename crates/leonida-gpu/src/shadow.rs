@@ -663,6 +663,11 @@ impl SentRuns {
     }
 }
 
+/// A copy in the card's memory and the dirty byte ranges of it still to send
+/// up, each an (offset, end) pair; produced by [`card_dirty`] and carried
+/// through the send path (`crate::host::send`, `crate::host::upcheck`).
+pub(crate) type CardDirty = (Arc<Shadow>, Vec<(usize, usize)>);
+
 /// The copies in the card's memory whose CPU side changed since they were
 /// last asked: each with the changed offsets, in order and joined where
 /// they touch. The ranges are taken: the caller copies them to the card's
@@ -674,8 +679,8 @@ impl SentRuns {
 /// that send knows the card did not hold these bytes yet
 /// ([`Shadow::card_merge_relay`]). Notes of sends that every fetch still to
 /// be merged came after are dropped.
-pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, Vec<(usize, usize)>)> {
-    let mut out: Vec<(Arc<Shadow>, Vec<(usize, usize)>)> = Vec::new();
+pub(crate) fn card_dirty(sent_as: u64) -> Vec<CardDirty> {
+    let mut out: Vec<CardDirty> = Vec::new();
     let mut touched = std::mem::take(&mut *TOUCHED.lock().unwrap_or_else(|e| e.into_inner()));
     touched.sort_unstable_by_key(|weak| weak.as_ptr() as usize);
     touched.dedup_by(|a, b| a.ptr_eq(b));
@@ -706,13 +711,18 @@ pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, Vec<(usize, usize)>)
     out
 }
 
+/// `stale_pages`'s report sink: the copy, the title address of a page that is
+/// not the same, and the first differing word (its address, the copy's value,
+/// title memory's).
+pub(crate) type StaleReport<'a> = dyn FnMut(&Shadow, usize, usize, (usize, u32, u32)) + 'a;
+
 /// Diagnostics (`crate::host::upcheck`, nothing in the air): copies whose
 /// pages the write watch and the guards hold for unchanged since they were
 /// taken, compared with title memory, `most` bytes a call in turn. `say` gets
 /// the copy, the title address of a page that is not the same, the words that
 /// differ and the first of them (its address, the copy's value, title
 /// memory's). Returns the bytes compared.
-pub(crate) fn stale_pages(most: usize, say: &mut dyn FnMut(&Shadow, usize, usize, (usize, u32, u32))) -> usize {
+pub(crate) fn stale_pages(most: usize, say: &mut StaleReport) -> usize {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let mut all: Vec<Arc<Shadow>> = buffers_read().values().filter_map(|e| e.shadow.clone()).collect();
     all.extend(LOOSE.write().unwrap_or_else(|e| e.into_inner()).values().cloned());
@@ -910,7 +920,7 @@ mod card_tests {
     fn shader_piece(span: &CardSpan, i: u32) -> (u32, u32) {
         let piece = span.first + i;
         let lo = piece * 65536;
-        let lo = if lo > span.skew { lo - span.skew } else { 0 };
+        let lo = lo.saturating_sub(span.skew);
         let hi = (piece + 1) * 65536 - span.skew;
         (lo.max(span.from), hi.min(span.to))
     }
@@ -4737,7 +4747,9 @@ impl Shadow {
         if !crate::host::walls_trace() {
             return;
         }
-        static SEEN: Mutex<(u64, BTreeMap<u64, (u64, u32, u64, u64)>)> = Mutex::new((0, BTreeMap::new()));
+        // (frame, per buffer: fetched, writers, written, seen).
+        type WallsSeen = (u64, BTreeMap<u64, (u64, u32, u64, u64)>);
+        static SEEN: Mutex<WallsSeen> = Mutex::new((0, BTreeMap::new()));
         let frame = crate::frame::current();
         let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
         if seen.0 != frame {

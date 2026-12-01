@@ -386,7 +386,9 @@ fn what_landing_costs() {
         let mut round = 0u32;
         // `guarded`: 2 as a refresh leaves them, 1 opened again before (that
         // is timed beside), 0 not at all, as they were after the last.
-        let mut frame = |label: &str, dense: bool, guarded: u8, land: &dyn Fn(&[(usize, usize, usize)])| {
+        // (address, new word, held word) of a dword that landed.
+        type Landing = (usize, usize, usize);
+        let mut frame = |label: &str, dense: bool, guarded: u8, land: &dyn Fn(&[Landing])| {
             let mut best = f64::MAX;
             let (mut guards, mut opening) = (f64::MAX, f64::MAX);
             for _ in 0..5 {
@@ -438,7 +440,7 @@ fn what_landing_costs() {
         };
         for dense in [true, false] {
             println!("{}", if dense { "every dword of three pages in four new" } else { "every sixteenth dword of them new" });
-            let before: &dyn Fn(&[(usize, usize, usize)]) = &|landing| {
+            let before: &dyn Fn(&[Landing]) = &|landing| {
                 let mut scratch: Vec<u8> = Vec::new();
                 for &(at, now, held) in landing {
                     crate::shadow::land_as_before(at, now, held, BLOCK, &mut scratch);

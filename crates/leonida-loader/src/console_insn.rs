@@ -433,6 +433,9 @@ pub(crate) unsafe fn emulate(ctx: &mut CONTEXT) -> i32 {
             // exception) is taken whole from the line it stands at.
             if let ConsoleOnly::ClzeroStep { ptr_reg, end_reg } = what
                 && loop15()
+                // SAFETY: `ctx` and `rip` are the live fault context and faulting
+                // address; `clzero_loop15` checks the instruction bytes in front
+                // and validates every range before it writes.
                 && let Some(done) = unsafe { clzero_loop15(ctx, rip, ptr_reg, end_reg) }
             {
                 if !done {

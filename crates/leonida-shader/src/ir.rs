@@ -490,7 +490,8 @@ fn unspill(
     };
     // The stores that move as pairs (lower, upper) and every store's code;
     // none if the spare codes do not suffice.
-    let plan = |split: bool| -> Option<(Vec<usize>, Vec<(usize, usize)>, Vec<u8>)> {
+    type StorePlan = (Vec<usize>, Vec<(usize, usize)>, Vec<u8>);
+    let plan = |split: bool| -> Option<StorePlan> {
         let (mut of, stores) = stores_of(split);
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         for (n, &(reg, lane)) in stores.iter().enumerate() {
@@ -585,7 +586,9 @@ fn unspill(
     let field = |code: u8| if code < PARKED { u32::from(code) } else { 0 };
     let mov = |wide: bool, dst: u8, src: u8| 0xBE80_0000 | field(dst) << 16 | (3 + u32::from(wide)) << 8 | field(src);
     const NOP: u32 = 0xBF80_0000;
-    let mut edits: Vec<(usize, Option<(bool, u8, u8)>)> = Vec::new();
+    // Per edit: the instruction index and, if any, its (wide, dst, src) move.
+    type Edits = Vec<(usize, Option<(bool, u8, u8)>)>;
+    let mut edits: Edits = Vec::new();
     for i in 0..list.len() {
         let Some((save, _, code, _)) = parks[i] else {
             continue;

@@ -3089,8 +3089,11 @@ fn fill_is_titles(src: usize, len: usize) -> bool {
 #[cfg(feature = "diagnostics")]
 type Blamed = (&'static str, &'static str, usize, usize, usize);
 /// How often and how long, and the address the last one read.
+/// By [`Blamed`] cause: how often, how long, and the address the last one read.
 #[cfg(feature = "diagnostics")]
-static BLAME: Mutex<Option<std::collections::HashMap<Blamed, (u64, u64, usize)>>> = Mutex::new(None);
+type BlameMap = std::collections::HashMap<Blamed, (u64, u64, usize)>;
+#[cfg(feature = "diagnostics")]
+static BLAME: Mutex<Option<BlameMap>> = Mutex::new(None);
 /// What the wait that comes next is for, and why not on the card.
 #[cfg(feature = "diagnostics")]
 static BLAMED: Mutex<(Option<(Blamed, usize)>, &'static str)> = Mutex::new((None, ""));
@@ -3098,8 +3101,11 @@ static BLAMED: Mutex<(Option<(Blamed, usize)>, &'static str)> = Mutex::new((None
 /// Diagnostics: shader writes declared over a megabyte or more: the range
 /// (from, to) and what declares it ([`wide_write`]): how often, and its
 /// shaders.
+/// Wide writes by range (from, to, len): how often, and its shaders.
 #[cfg(feature = "diagnostics")]
-static WIDE_WRITES: Mutex<Option<std::collections::HashMap<(usize, usize, usize), (u64, String)>>> = Mutex::new(None);
+type WideWrites = std::collections::HashMap<(usize, usize, usize), (u64, String)>;
+#[cfg(feature = "diagnostics")]
+static WIDE_WRITES: Mutex<Option<WideWrites>> = Mutex::new(None);
 
 /// Diagnostics: a draw or dispatch declares that it writes `len` bytes at
 /// `address`, through a root view of `pipeline`, a view in a table (0) or a
@@ -3600,10 +3606,12 @@ unsafe fn wait_host_fence(fence: &ID3D12Fence, target: u64, event: HANDLE, conte
             "{context}: SetEventOnCompletion({target}) failed: {e}"
         ));
     }
+    // SAFETY: `event` is the caller's own event handle, alive for the whole wait.
     let status = unsafe { WaitForSingleObject(event, INFINITE) };
     if status != WAIT_OBJECT_0 {
         fail(format_args!("{context}: fence wait failed: {status:?}"));
     }
+    // SAFETY: `fence` is the caller's live fence.
     let completed = unsafe { fence.GetCompletedValue() };
     if !fence_reached(completed, target) {
         fail(format_args!(
@@ -9118,6 +9126,8 @@ fn read_sparse(src: *const u8, dst: *mut u8, len: usize) {
         }
         // SAFETY: the query inspects an address and fills a local structure.
         let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `at` is only inspected, never dereferenced; `info` is a live
+        // local the call fills and its size is passed exactly.
         let size = unsafe { VirtualQuery(at.cast(), &mut info, size_of_val(&info)) };
         let n = (info.BaseAddress as usize).saturating_add(info.RegionSize)
             .saturating_sub(at as usize).min(plain);

@@ -173,8 +173,11 @@ struct Made {
 // SAFETY: a free-threaded D3D12 object and plain numbers.
 unsafe impl Send for Made {}
 
+/// A box's key: text, format and scale.
+type MadeKey = (u32, u32, u8, i32, u32);
+
 /// The boxes made so far, by text, format and scale.
-static MADE: Mutex<Option<HashMap<(u32, u32, u8, i32, u32), Made>>> = Mutex::new(None);
+static MADE: Mutex<Option<HashMap<MadeKey, Made>>> = Mutex::new(None);
 
 /// Copies the frame rate's box onto `back`, a back buffer of `width` by
 /// `height` pixels of `format` that `list` holds as a copy's destination.

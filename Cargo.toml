@@ -51,19 +51,19 @@ unused_must_use = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-# This fork: two style lints are let through until the newer code is tidied
-# (tuple-heavy signatures and indexed loops in the translator and GPU side).
-type_complexity = "allow"
+# C-5 turned these back on and tidied the code they flag:
+# sliced_string_as_bytes, manual_clamp, implicit_saturating_sub, min_max, and
+# undocumented_unsafe_blocks (115 unsafe blocks given SAFETY comments).
+undocumented_unsafe_blocks = "warn"
+# Still let through (deferred to their own follow-ups; counts under
+# --all-features, 2026-11-29, docs/notes/2026-11-29-c5-lints.md):
+# 15 indexed loops, several indexing more than one slice, in the translator
+# and GPU side.
 needless_range_loop = "allow"
+# 27 chunks_exact / chunks_exact_mut call sites.
 chunks_exact_to_as_chunks = "allow"
-sliced_string_as_bytes = "allow"
+# 2 sites whose fixes turn on match binding modes and a guard borrow.
 collapsible_match = "allow"
-manual_clamp = "allow"
-implicit_saturating_sub = "allow"
-min_max = "allow"
-# Upstream warns on unsafe blocks without a SAFETY comment; eleven blocks in
-# this fork's newer GPU code still lack one.
-undocumented_unsafe_blocks = "allow"
 
 [profile.dev.package."*"]
 # Dependencies (hashing, parsing) are hot paths when chewing through
