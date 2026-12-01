@@ -67,6 +67,11 @@ RWByteAddressBuffer budget : register(u1);
 #define BUDGET_SHIFT 27
 #endif
 static const uint BUDGET = 1u << BUDGET_SHIFT;
+// Whether a mesh record is its first count alone: 0, or what `make_from`
+// defines (`one_dim`).
+#ifndef ONE_DIM
+#define ONE_DIM 0
+#endif
 // The vertices or indices an instance from which a draw record runs empty.
 static const uint MOST_DRAW = 1u << 23;
 // Groups of one dispatch; more run empty.
@@ -141,7 +146,8 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
             g = uint3(0, 0, 0);
         }
         asked = g.x;
-        g = uint3(min(g.x, 65535u), min(g.y, 1u), min(g.z, 1u));
+        bool one = ONE_DIM && g.x > 0;
+        g = uint3(min(g.x, 65535u), one ? 1u : min(g.y, 1u), one ? 1u : min(g.z, 1u));
         cost = g.x * g.y * g.z * 128u;
         groups = g;
     }
@@ -335,22 +341,41 @@ fn budget_shift_for(switch: Option<&std::ffi::OsStr>) -> u32 {
     }
 }
 
-/// What `make_from` puts before a clamp's source. The budget is defined only
-/// when it is not the source's own, so with the switch off the clamps compile
-/// from the same text as before it.
-fn defines(widest: u32, rest: u32, shift: u32) -> String {
+/// Whether an indirect mesh record with a first count above 0 runs as
+/// `(x, 1, 1)` whatever its other two counts hold (`LEONIDA_MESH_ONE_DIM=1`;
+/// off by default, read once, only `1` turns it on). The console's mesh
+/// dispatches are one-dimensional and the title's terrain tessellation stores
+/// its records as `(n, 0, 0)`: clamped to `(n, 0, 0)` they draw nothing, and
+/// jaxe saw beaches shaded black (eikkapine/jaxe 8a1a3ca, from Rejaxe
+/// f165475; on by default there). A direct mesh dispatch already runs so
+/// (`crate::draw`).
+fn one_dim() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| one_dim_for(std::env::var_os("LEONIDA_MESH_ONE_DIM").as_deref()))
+}
+
+fn one_dim_for(switch: Option<&std::ffi::OsStr>) -> bool {
+    switch.is_some_and(|v| v == "1")
+}
+
+/// What `make_from` puts before a clamp's source. The budget and the mesh
+/// rule are defined only when they are not the source's own, so with the
+/// switches off the clamps compile from the same text as before them.
+fn defines(widest: u32, rest: u32, shift: u32, one_dim: bool) -> String {
     let budget = if shift == BUDGET_SHIFT {
         String::new()
     } else {
         format!("#define BUDGET_SHIFT {shift}\n")
     };
-    format!("#define WIDEST {widest}u\n#define REST {rest}\n{budget}")
+    let mesh = if one_dim { "#define ONE_DIM 1\n" } else { "" };
+    format!("#define WIDEST {widest}u\n#define REST {rest}\n{budget}{mesh}")
 }
 
 /// The clamp compiled from `source` (ours, or in the benchmark the one it
 /// replaced).
 fn make_from(device: &ID3D12Device, source: &str) -> windows::core::Result<Clamp> {
-    let source = &format!("{}{source}", defines(widest(amd(device)), rest(), budget_shift()));
+    let defined = defines(widest(amd(device)), rest(), budget_shift(), one_dim());
+    let source = &format!("{defined}{source}");
     let mut code: Option<ID3DBlob> = None;
     let mut errors: Option<ID3DBlob> = None;
     // SAFETY: the source and names live through the call; out pointers ours.
@@ -702,9 +727,9 @@ pub(crate) mod tests {
             assert_eq!(budget_shift_for(off.map(OsStr::new)), BUDGET_SHIFT, "{off:?}");
         }
         assert_eq!(budget_shift_for(Some(OsStr::new("1"))), 30);
-        assert_eq!(defines(65_535, 0, BUDGET_SHIFT), "#define WIDEST 65535u\n#define REST 0\n");
+        assert_eq!(defines(65_535, 0, BUDGET_SHIFT, false), "#define WIDEST 65535u\n#define REST 0\n");
         assert_eq!(
-            defines(1 << 20, 1, 30),
+            defines(1 << 20, 1, 30, false),
             "#define WIDEST 1048576u\n#define REST 1\n#define BUDGET_SHIFT 30\n"
         );
         let default =
@@ -717,6 +742,96 @@ pub(crate) mod tests {
         // than the budget; even past it the largest charge (a batched job's)
         // would not wrap 32 bits.
         assert!((1u64 << 30) + u64::from(batch::TIMES) * (1 << 26) < 1 << 32);
+    }
+
+    /// (`LEONIDA_MESH_ONE_DIM`) off unless the switch is 1, and only on adds a
+    /// define: with the switch off the clamps compile from the text they did
+    /// before.
+    #[test]
+    fn the_mesh_rule_follows_the_switch() {
+        use std::ffi::OsStr;
+        for off in [None, Some(""), Some("0"), Some("true"), Some(" 1")] {
+            assert!(!one_dim_for(off.map(OsStr::new)), "{off:?}");
+        }
+        assert!(one_dim_for(Some(OsStr::new("1"))));
+        assert_eq!(
+            defines(65_535, 0, BUDGET_SHIFT, true),
+            "#define WIDEST 65535u\n#define REST 0\n#define ONE_DIM 1\n"
+        );
+        for source in [SOURCE, batch::SOURCE] {
+            assert!(source.contains("#ifndef ONE_DIM\n#define ONE_DIM 0\n#endif\n"));
+        }
+    }
+
+    /// Both clamps compiled with `ONE_DIM` run a mesh record of `(n, 0, 0)` as
+    /// `(n, 1, 1)` and charge it; without, it runs empty and charges nothing.
+    /// A record of 0 groups stays empty either way.
+    #[test]
+    fn warp_one_dim_mesh_records_run_their_first_count() {
+        let Some(mut warp) = WarpHarness::new() else {
+            return;
+        };
+        const KIND_MESH: u32 = 10;
+        for (one_dim, record, want, charged) in [
+            (false, [519, 0, 0, 0xAB], [519, 0, 0, 0xAB], 0),
+            (true, [519, 0, 0, 0xAB], [519, 1, 1, 0xAB], 519 * 128),
+            (true, [519, 7, 0, 0xAB], [519, 1, 1, 0xAB], 519 * 128),
+            (true, [0, 0, 0, 0xAB], [0, 0, 0, 0xAB], 0),
+        ] {
+            let defined = |source: &str| {
+                if one_dim { format!("#define ONE_DIM 1\n{source}") } else { source.to_owned() }
+            };
+            let one = make_from(&warp.device, &defined(SOURCE)).expect("the clamp must compile");
+            let pass = make_from(&warp.device, &defined(batch::SOURCE))
+                .expect("the batched clamp must compile");
+            for batched in [false, true] {
+                let (src, src_ptr, src_gpu) = warp.shared_buffer(256);
+                let (_budget, budget_ptr, budget_gpu) = warp.shared_buffer(256);
+                let (back, back_ptr, _) = warp.shared_buffer(256);
+                let (_table, table_ptr, table_gpu) = warp.shared_buffer(batch::TABLE);
+                let dst = warp.default_uav(256);
+                let to = (&dst, D3D12_RESOURCE_STATE_COMMON);
+                // SAFETY: mapped buffers of these sizes, which the list has not read yet.
+                unsafe {
+                    std::ptr::write_bytes(back_ptr, 0, 256);
+                    for (w, word) in record.into_iter().enumerate() {
+                        src_ptr.cast::<u32>().add(w).write_volatile(word);
+                    }
+                    std::ptr::write_bytes(budget_ptr, 0, 256);
+                }
+                // The batch copies a record's own words only.
+                let words = if batched { 3 } else { 4 };
+                if batched {
+                    batch::record(&pass, &warp.list, to, budget_gpu, [src_gpu; 4], table_gpu);
+                    // SAFETY: the mapped table; the list has not run.
+                    let mut table = unsafe { batch::Table::new(table_ptr, 0, [1, 0, 0, 0]) };
+                    assert_eq!(table.place(1, 0, KIND_MESH), Some(0));
+                } else {
+                    let (list, src, spec) = (&warp.list, (&src, 0), (KIND_MESH, 16, 1));
+                    assert!(record_clamp_as(&one, list, to, budget_gpu, src, None, spec, false));
+                }
+                // SAFETY: an open list; the record is readable as arguments.
+                unsafe {
+                    warp.list.ResourceBarrier(&[transition(
+                        &dst,
+                        D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,
+                        D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    )]);
+                    warp.list.CopyBufferRegion(&back, 0, &dst, 0, words * 4);
+                }
+                warp.submit_and_wait();
+                // SAFETY: the list has run; mapped words.
+                let (spent, out): (u32, Vec<u32>) = unsafe {
+                    (
+                        budget_ptr.cast::<u32>().read_volatile(),
+                        (0..words as usize).map(|w| back_ptr.cast::<u32>().add(w).read_volatile()).collect(),
+                    )
+                };
+                let what = format!("ONE_DIM {one_dim}, {record:?}, batched: {batched}");
+                assert_eq!(out, want[..words as usize], "{what}");
+                assert_eq!(spent, charged, "{what}");
+            }
+        }
     }
 
     /// Both clamps compiled with the wide budget run a draw of 2^22 vertices

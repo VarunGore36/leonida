@@ -45,6 +45,9 @@ RWByteAddressBuffer budget : register(u1);
 #define BUDGET_SHIFT 27
 #endif
 static const uint BUDGET = 1u << BUDGET_SHIFT;
+#ifndef ONE_DIM
+#define ONE_DIM 0
+#endif
 static const uint GROUPS = 1u << 20;
 groupshared uint costs[64];
 groupshared uint fits[64];
@@ -103,8 +106,9 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
                 record[2] = 0;
             }
             asked = record[0];
-            record[1] = min(record[1], 1u);
-            record[2] = min(record[2], 1u);
+            bool one = ONE_DIM && record[0] > 0;
+            record[1] = one ? 1u : min(record[1], 1u);
+            record[2] = one ? 1u : min(record[2], 1u);
             cost = record[0] * record[1] * record[2] * 128u;
         }
         cost *= job.x >> 16;
