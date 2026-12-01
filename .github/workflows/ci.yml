@@ -31,3 +31,7 @@ jobs:
       # Includes xtask's repository_passes_policy, the asset-policy check.
       - name: Tests
         run: cargo test --workspace --locked
+      # Needs no game. Windows PowerShell, which the README has players start the scripts with.
+      - name: Script tests
+        shell: powershell
+        run: scripts\test-graphics-settings.ps1
